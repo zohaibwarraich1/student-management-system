@@ -1,51 +1,81 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  labels:
-    app: frontend
-    # env: production
   name: frontend-deployment
-  namespace: production
+  namespace: production-ns
+  labels:
+    environment: production
+    app: student-management
+    tier: frontend
 spec:
-  replicas: 3
+  replicas: 2
   selector:
     matchLabels:
-      app: frontend
-  strategy: {}
+      tier: frontend
   template:
     metadata:
       labels:
-        app: frontend
+        tier: frontend
     spec:
-      serviceAccountName: frontend-sa
-      imagePullSecrets:
-        - name: docker-cfg
+      securityContext:
+        runAsUser: 101
+        runAsGroup: 101
+        fsGroup: 101
+      initContainers:
+        - name: check-backend
+          image: busybox:1.28
+          command:
+            [
+              "sh",
+              "-c",
+              "until nslookup backend-svc.production-ns.svc.cluster.local; do echo waiting for backend; sleep 2; done",
+            ]
       containers:
-      - image: registry.digitalocean.com/student-app-registry/frontend:latest
-        name: frontend
-        imagePullPolicy: Always
-        ports:
-        - containerPort: 8080
-        readinessProbe:
-          httpGet:
-            path: /
-            port: 8080
-          initialDelaySeconds: 5
-          periodSeconds: 10
-          timeoutSeconds: 2
-          failureThreshold: 6
-        livenessProbe:
-          httpGet:
-            path: /
-            port: 8080
-          initialDelaySeconds: 20
-          periodSeconds: 20
-          timeoutSeconds: 3
-        resources:
-          requests:
-            cpu: "20m"
-            memory: "16Mi"
-          limits:
-            cpu: "100m"
-            memory: "64Mi"
-status: {}
+        - name: student-management-app-frontend
+          image: zohaibwarraich/student-management-system-frontend:v1
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            capabilities:
+              drop:
+                - ALL
+          ports:
+            - containerPort: 8080
+          envFrom:
+            - configMapRef:
+                name: frontend-config
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 8080
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 8080
+            initialDelaySeconds: 15
+            periodSeconds: 10
+          resources:
+            requests:
+              memory: "64Mi"
+              cpu: "100m"
+            limits:
+              memory: "128Mi"
+              cpu: "250m"
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: nginx-cache
+              mountPath: /var/cache/nginx
+            - name: nginx-run
+              mountPath: /var/run
+      volumes:
+        - name: tmp
+          emptyDir: {}
+        - name: nginx-cache
+          emptyDir: {}
+        - name: nginx-run
+          emptyDir: {}

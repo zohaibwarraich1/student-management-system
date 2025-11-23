@@ -1,40 +1,55 @@
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
-  name: sms-ingress
-  namespace: production
+  name: student-management-ingress
+  namespace: production-ns
+  labels:
+    environment: production
+    app: student-management
   annotations:
-    nginx.ingress.kubernetes.io/cors-allow-origin: "*"
-    nginx.ingress.kubernetes.io/cors-allow-methods: "GET, POST, PUT, DELETE, OPTIONS"
-    nginx.ingress.kubernetes.io/cors-allow-headers: "DNT,User-Agent,X-Requested-With,If-Modified-Since,Cache-Control,Content-Type,Range,Authorization"
-    nginx.ingress.kubernetes.io/cors-expose-headers: "Content-Length,Content-Range"
-    nginx.ingress.kubernetes.io/enable-cors: "true"
-    nginx.ingress.kubernetes.io/proxy-body-size: "8m"
-    nginx.ingress.kubernetes.io/proxy-connect-timeout: "30"
-    nginx.ingress.kubernetes.io/proxy-send-timeout: "600"
-    nginx.ingress.kubernetes.io/proxy-read-timeout: "600"
+    nginx.ingress.kubernetes.io/proxy-body-size: "50m"
+    cert-manager.io/cluster-issuer: "letsencrypt-prod"
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
     nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/enable-cors: "true"
+    nginx.ingress.kubernetes.io/cors-allow-methods: "PUT, GET, POST, OPTIONS, DELETE"
+    nginx.ingress.kubernetes.io/cors-allow-origin: "https://student-management-app.zohaibofficial.online"
+    nginx.ingress.kubernetes.io/cors-allow-credentials: "true"
+    nginx.ingress.kubernetes.io/limit-rps: "5"
+    nginx.ingress.kubernetes.io/limit-rpm: "300"
+
+    # HSTS (HTTP Strict Transport Security)
+    # Browser ko force karta hai ki wo sirf HTTPS use kare (Man-in-the-middle attack se bachata hai).
+    nginx.ingress.kubernetes.io/hsts: "true"
+    nginx.ingress.kubernetes.io/hsts-max-age: "31536000" # 1 Year
+    nginx.ingress.kubernetes.io/hsts-include-subdomains: "true"
+
+    # ModSecurity (Web Application Firewall - WAF)
+    # SQL Injection, XSS, etc. se bachata hai. (Requires ModSecurity enabled in Ingress Controller)
+    nginx.ingress.kubernetes.io/enable-modsecurity: "true"
+    nginx.ingress.kubernetes.io/enable-owasp-core-rules: "true"
+
 spec:
   ingressClassName: nginx
   tls:
     - hosts:
-        - k8s.harisali.com
-      secretName: cloudflare-cert
+        - student-management-app.zohaibofficial.online
+      secretName: student-management-app-tls-secret
   rules:
-    - host: k8s.harisali.com   # 
+    - host: student-management-app.zohaibofficial.online
       http:
         paths:
           - path: /
             pathType: Prefix
             backend:
               service:
-                name: frontend-service
+                name: frontend-svc
                 port:
-                  number: 8080
+                  number: 80
           - path: /api
             pathType: Prefix
             backend:
               service:
-                name: backend-service
+                name: backend-svc
                 port:
                   number: 5000
